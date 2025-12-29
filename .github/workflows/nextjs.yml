@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>现代农资会员管理系统 (云同步版)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        /* 保持原有样式不变，仅增加加载遮罩样式 */
+        :root {
+            --primary-color: #34C759; --primary-hover: #248A3D; --secondary-color: #5856D6;
+            --danger-color: #FF3B30; --warning-color: #FF9500; --bg-color: #F5F5F7;
+            --card-bg: rgba(255, 255, 255, 0.72); --text-main: #1D1D1F; --text-muted: #86868B;
+            --border-color: rgba(0, 0, 0, 0.05); --card-shadow: 0 4px 24px 0 rgba(0, 0, 0, 0.04);
+            --radius-lg: 20px;
+        }
+        [data-theme="dark"] {
+            --bg-color: #000000; --card-bg: rgba(28, 28, 30, 0.72); --text-main: #F5F5F7;
+            --text-muted: #98989D; --border-color: rgba(255, 255, 255, 0.15);
+        }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; background-color: var(--bg-color); color: var(--text-main); min-height: 100vh; }
+        
+        /* Loading Overlay */
+        #loading-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8); z-index: 9999;
+            display: flex; justify-content: center; align-items: center; flex-direction: column;
+            backdrop-filter: blur(5px); transition: opacity 0.3s;
+        }
+        [data-theme="dark"] #loading-overlay { background: rgba(0,0,0,0.8); }
+
+        /* 复制原有CSS样式 (简化版，确保核心样式存在) */
+        .navbar { background-color: rgba(255, 255, 255, 0.8); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid rgba(0,0,0,0.05); padding: 1rem 0; }
+        [data-theme="dark"] .navbar { background-color: rgba(0, 0, 0, 0.8); }
+        .card { border: 1px solid rgba(255, 255, 255, 0.5); border-radius: var(--radius-lg); box-shadow: var(--card-shadow); background: var(--card-bg); backdrop-filter: saturate(180%) blur(20px); overflow: hidden; }
+        .nav-link { border-radius: 99px; padding: 0.5rem 1rem !important; transition: all 0.2s; color: var(--text-muted); }
+        .nav-link.active { background-color: #1D1D1F; color: #fff !important; }
+        .stat-card-value { font-size: 2.2rem; font-weight: 700; }
+        .btn { border-radius: 99px; font-weight: 600; }
+        .btn-primary { background-color: var(--primary-color); border: none; }
+        .form-control { border-radius: 12px; background-color: rgba(118, 118, 128, 0.12); border: none; padding: 0.75rem 1rem; color: var(--text-main); }
+        .view-section { display: none; animation: fadeIn 0.4s; }
+        .view-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+        .badge-debt { background-color: rgba(255, 59, 48, 0.1); color: var(--danger-color); }
+        .badge-paid { background-color: rgba(52, 199, 89, 0.1); color: var(--primary-color); }
+        .modal-content { border-radius: 24px; border: none; }
+        
+        /* 针对表格和深色模式的修复 */
+        [data-theme="dark"] .form-control { color: white; }
+        [data-theme="dark"] body { color: #f5f5f7; }
+        .table { --bs-table-bg: transparent; }
+        .table td { vertical-align: middle; border-bottom: 1px solid var(--border-color); }
+    </style>
+</head>
+<body>
+
+    <div id="loading-overlay">
+        <div class="spinner-border text-success mb-3" role="status" style="width: 3rem; height: 3rem;"></div>
+        <h5 class="fw-bold" id="loading-text">正在连接服务器...</h5>
+    </div>
+
+    <nav class="navbar fixed-top navbar-expand-lg">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center" href="#" onclick="app.navTo('dashboard')">
+                <div class="d-flex align-items-center justify-content-center me-2 text-white bg-success rounded-circle" style="width: 32px; height: 32px; background: linear-gradient(135deg, #34C759, #30D158);">
+                    <i class="fa-solid fa-leaf" style="font-size: 14px;"></i>
+                </div>
+                <div class="d-flex flex-column">
+                    <span style="font-size: 1.1rem; letter-spacing: -0.5px;">现代农资 <span class="badge bg-primary rounded-pill" style="font-size: 0.6rem; vertical-align: top;">云端版</span></span>
+                </div>
+            </a>
+            
+            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            
+            <div class="collapse navbar-collapse justify-content-center" id="navbarNav">
+                <div class="bg-light bg-opacity-50 p-1 rounded-pill d-inline-flex" style="backdrop-filter: blur(10px);">
+                    <ul class="navbar-nav align-items-center">
+                        <li class="nav-item"><a class="nav-link active" href="#" onclick="app.navTo('dashboard')">仪表盘</a></li>
+                        <li class="nav-item"><a class="nav-link" href="#" onclick="app.navTo('members')">会员</a></li>
+                        <li class="nav-item"><a class="nav-link" href="#" onclick="app.navTo('products')">商品</a></li>
+                        <li class="nav-item"><a class="nav-link" href="#" onclick="app.navTo('gifts')">兑换</a></li>
+                        <li class="nav-item"><a class="nav-link" href="#" onclick="app.navTo('debts')">欠款</a></li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="d-flex align-items-center">
+                <button class="btn btn-outline-secondary btn-sm rounded-pill me-2 d-none d-lg-block" onclick="app.syncData()" title="手动同步数据">
+                    <i class="fa-solid fa-cloud-arrow-down"></i> 同步
+                </button>
+                <button class="btn btn-light rounded-circle shadow-sm me-3 d-none d-lg-block" onclick="app.toggleTheme()">
+                    <i class="fa-solid fa-circle-half-stroke"></i>
+                </button>
+                <button class="btn btn-primary rounded-pill px-3 shadow-sm d-none d-lg-block" data-bs-toggle="modal" data-bs-target="#registerModal">
+                    <i class="fa-solid fa-plus me-1"></i> 新会员
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container" style="margin-top: 100px; padding-bottom: 50px;">
+
+        <div id="view-dashboard" class="view-section active">
+            <h2 class="fw-bold mb-4 px-1" style="letter-spacing: -1px;">概览</h2>
+            
+            <div class="row g-4 mb-5">
+                <div class="col-md-6 col-lg-3">
+                    <div class="card h-100 border-0">
+                        <div class="card-body">
+                            <div class="stat-card-label text-muted">总会员数</div>
+                            <div class="stat-card-value mb-1" id="dash-members">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <div class="card h-100 border-0">
+                        <div class="card-body">
+                            <div class="stat-card-label text-success">今日销售额</div>
+                            <div class="stat-card-value text-success mb-1" id="dash-sales">¥0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <div class="card h-100 border-0">
+                        <div class="card-body">
+                            <div class="stat-card-label text-danger">总欠款金额</div>
+                            <div class="stat-card-value text-danger mb-1" id="dash-debt">¥0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-md-8">
+                    <div class="card h-100">
+                        <div class="card-header border-0 pb-0 d-flex justify-content-between align-items-center">
+                            <h5 class="fw-bold mb-0">最近动态</h5>
+                            <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="app.syncData()"><i class="fa-solid fa-refresh me-1"></i>刷新</button>
+                        </div>
+                        <div class="card-body">
+                            <ul class="list-group list-group-flush" id="dash-activity-list"></ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 text-white mb-4" style="background: linear-gradient(145deg, #34C759, #248A3D);">
+                        <div class="card-body p-4">
+                            <h5 class="fw-bold mb-4">常用功能</h5>
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-light fw-bold shadow-sm border-0" style="color: #248A3D;" data-bs-toggle="modal" data-bs-target="#registerModal">注册新会员</button>
+                                <button class="btn btn-light fw-bold shadow-sm border-0 text-danger" onclick="app.openQuickDebtModal()">快捷欠款记账</button>
+                                <button class="btn btn-light fw-bold shadow-sm border-0 text-dark" onclick="app.openQuickPurchaseModal()">消费记账</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-members" class="view-section">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="fw-bold mb-0">会员管理</h2>
+                <div class="input-group w-50">
+                    <span class="input-group-text bg-white border-0"><i class="fa-solid fa-search"></i></span>
+                    <input type="text" id="memberSearch" class="form-control" placeholder="搜索姓名或手机号..." onkeyup="app.renderMembers()">
+                </div>
+            </div>
+            <div class="card">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead><tr><th class="ps-4">会员</th><th>积分</th><th>欠款</th><th class="text-end pe-4">操作</th></tr></thead>
+                        <tbody id="memberListBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-products" class="view-section">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="fw-bold mb-0">商品库</h2>
+                <button class="btn btn-primary shadow-sm" onclick="app.openProductModal()"><i class="fa-solid fa-plus me-1"></i> 添加商品</button>
+            </div>
+            <div class="card">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead><tr><th class="ps-4">名称</th><th>单价</th><th>库存</th><th class="text-end pe-4">管理</th></tr></thead>
+                        <tbody id="productListBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-gifts" class="view-section">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="fw-bold mb-0">礼品兑换</h2>
+                <button class="btn btn-success" onclick="app.openGiftModal()"><i class="fa-solid fa-plus me-2"></i>添加礼品</button>
+            </div>
+            <div class="row g-4" id="giftListBody"></div>
+        </div>
+
+        <div id="view-debts" class="view-section">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="fw-bold mb-0">欠款账单</h2>
+                <button class="btn btn-danger rounded-pill shadow-sm px-4" data-bs-toggle="modal" data-bs-target="#quickDebtModal">快捷记账</button>
+            </div>
+            <div class="card">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead><tr><th class="ps-4">欠款人</th><th>金额</th><th>备注</th><th>时间</th><th class="text-end pe-4">办理</th></tr></thead>
+                        <tbody id="debtListBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-member-detail" class="view-section">
+            <div class="d-flex align-items-center mb-4">
+                <button class="btn btn-outline-secondary rounded-circle me-3" onclick="app.navTo('members')"><i class="fa-solid fa-arrow-left"></i></button>
+                <div><h2 class="fw-bold mb-0" id="detail-name">姓名</h2><div class="text-muted small" id="detail-phone"></div></div>
+                <div class="ms-auto text-end"><div class="small text-muted">账户欠款</div><div class="fs-2 fw-bold text-danger" id="detail-debt">¥0</div></div>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-lg-6">
+                    <div class="card h-100 p-3">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="fw-bold"><i class="fa-solid fa-cart-plus me-2"></i>消费开单</span>
+                            <span class="text-primary fw-bold" id="purchase-total-display">¥0.00</span>
+                        </div>
+                        <input type="text" id="product-search-input" class="form-control mb-2" placeholder="搜索商品..." oninput="app.renderProductPickList()">
+                        <div class="rounded-3 bg-light p-2 mb-2" id="purchase-product-picklist" style="max-height: 200px; overflow-y: auto;"></div>
+                        <div class="d-flex gap-2">
+                            <select id="purchase-discount" class="form-select" onchange="app.updatePurchaseTotal()"><option value="1">无折扣</option><option value="0.95">95折</option></select>
+                            <div class="form-check pt-2"><input class="form-check-input" type="checkbox" id="purchase-is-debt"><label class="form-check-label text-danger">赊账</label></div>
+                            <button class="btn btn-primary flex-grow-1" onclick="app.actionPurchase()">结算</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-3">
+                    <div class="card h-100 p-3">
+                        <div class="fw-bold mb-3"><i class="fa-solid fa-hand-holding-dollar me-2"></i>还款</div>
+                        <input type="number" id="repay-amount" class="form-control mb-2" placeholder="金额">
+                        <input type="text" id="repay-desc" class="form-control mb-2" placeholder="备注">
+                        <button class="btn btn-outline-success w-100" onclick="app.actionRepay()">确认还款</button>
+                    </div>
+                </div>
+                <div class="col-lg-3">
+                    <div class="card h-100 p-3">
+                        <div class="fw-bold mb-3"><i class="fa-solid fa-star me-2"></i>积分调整</div>
+                        <input type="number" id="adjust-points" class="form-control mb-2" placeholder="+/- 分数">
+                        <input type="text" id="adjust-reason" class="form-control mb-2" placeholder="原因">
+                        <button class="btn btn-outline-warning w-100 text-dark" onclick="app.actionAdjustPoints()">调整</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                 <div class="card-header bg-transparent border-bottom">
+                    <ul class="nav nav-pills card-header-pills" id="detailTabs">
+                        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-orders">消费记录</button></li>
+                        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-debts">欠款记录</button></li>
+                        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-points">积分流水</button></li>
+                    </ul>
+                </div>
+                <div class="card-body p-0">
+                    <div class="tab-content">
+                        <div class="tab-pane fade show active" id="tab-orders"><table class="table table-hover mb-0"><tbody id="detail-orders-body"></tbody></table></div>
+                        <div class="tab-pane fade" id="tab-debts"><table class="table table-hover mb-0"><tbody id="detail-debts-body"></tbody></table></div>
+                        <div class="tab-pane fade" id="tab-points"><table class="table table-hover mb-0"><tbody id="detail-points-body"></tbody></table></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="modal fade" id="registerModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content p-3">
+                <h5 class="fw-bold mb-3">新会员注册</h5>
+                <input type="text" id="reg-name" class="form-control mb-2" placeholder="姓名 (必填)">
+                <input type="tel" id="reg-phone" class="form-control mb-2" placeholder="手机号 (必填)">
+                <input type="text" id="reg-address" class="form-control mb-2" placeholder="地址">
+                <textarea id="reg-remark" class="form-control mb-3" placeholder="备注"></textarea>
+                <button class="btn btn-primary w-100" onclick="app.addMember()">注册</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal fade" id="itemModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content p-3">
+                <h5 class="fw-bold mb-3" id="itemModalTitle">添加项目</h5>
+                <input type="hidden" id="item-type">
+                <div class="mb-2"><label>名称</label><input type="text" id="item-name" class="form-control"></div>
+                <div class="mb-2" id="item-price-group"><label>价格</label><input type="number" id="item-price" class="form-control"></div>
+                <div class="mb-2" id="item-points-group"><label>所需积分</label><input type="number" id="item-points" class="form-control"></div>
+                <div class="mb-3"><label>库存</label><input type="number" id="item-stock" class="form-control" value="999"></div>
+                <button class="btn btn-primary w-100" onclick="app.saveItem()">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="quickDebtModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content p-3">
+                <h5 class="fw-bold mb-3">快捷欠款记账</h5>
+                <input type="text" id="qdebt-identity" class="form-control mb-2" placeholder="会员姓名或手机号" list="member-datalist">
+                <datalist id="member-datalist"></datalist>
+                <input type="number" id="qdebt-amount" class="form-control mb-2" placeholder="金额">
+                <input type="text" id="qdebt-desc" class="form-control mb-3" placeholder="备注 (如: 赊账化肥)">
+                <button class="btn btn-danger w-100" onclick="app.saveQuickDebt()">确认记账</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="quickPurchaseModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content p-4">
+                <h5 class="fw-bold mb-3">消费记账</h5>
+                <div class="d-flex gap-2 mb-3">
+                    <input type="text" id="qpur-identity" class="form-control" placeholder="搜索会员..." list="member-purchase-datalist">
+                    <datalist id="member-purchase-datalist"></datalist>
+                    <button class="btn btn-primary" onclick="app.setQuickPurchaseMember()">确定会员</button>
+                </div>
+                <div id="quick-purchase-panel" style="opacity:0.5; pointer-events:none;">
+                    <div class="bg-light p-2 rounded mb-2 fw-bold text-success" id="quick-purchase-member-name">请先选择会员</div>
+                    <div class="d-flex justify-content-between mb-2">
+                         <span>商品清单</span> <span class="fw-bold text-primary" id="quick-purchase-total-display">¥0.00</span>
+                    </div>
+                    <input type="text" id="quick-product-search-input" class="form-control mb-2" placeholder="搜索商品..." oninput="app.renderQuickPurchasePickList()">
+                    <div class="bg-light p-2 rounded mb-3" id="quick-purchase-product-picklist" style="max-height: 250px; overflow-y:auto;"></div>
+                    <div class="d-flex gap-2">
+                        <select id="quick-purchase-discount" class="form-select w-25" onchange="app.updateQuickPurchaseTotal()"><option value="1">无折扣</option><option value="0.95">95折</option></select>
+                        <div class="form-check pt-2"><input class="form-check-input" type="checkbox" id="quick-purchase-is-debt"><label class="text-danger">赊账</label></div>
+                        <button class="btn btn-primary flex-grow-1" onclick="app.confirmQuickPurchase()">结算</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container position-fixed top-0 start-50 translate-middle-x p-3" style="z-index: 9999;">
+        <div id="liveToast" class="toast align-items-center text-white bg-success border-0" role="alert">
+            <div class="d-flex"><div class="toast-body" id="toast-msg">操作成功</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // API Base URL (空字符串表示当前域名)
+        const API_URL = '/api';
+
+        const app = {
+            data: { members: [], products: [], gifts: [], orders: [], debts: [], pointsLogs: [], currentCart: {}, quickPurchase: { cart: {} } },
+            
+            // 初始化：从服务器拉取数据
+            async init() {
+                this.setLoading(true, "正在连接云端数据...");
+                try {
+                    await this.syncData(true);
+                    
+                    // 主题设置
+                    if(localStorage.getItem('theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+                    
+                    this.navTo('dashboard');
+                } catch (e) {
+                    alert("无法连接到服务器，请检查网络或联系管理员。");
+                    console.error(e);
+                } finally {
+                    this.setLoading(false);
+                }
+            },
+
+            // 核心：同步数据 (GET)
+            async syncData(silent = false) {
+                try {
+                    const res = await fetch(`${API_URL}/data`);
+                    if(!res.ok) throw new Error("Server Error");
+                    this.data = await res.json();
+                    
+                    // 补全可能缺失的字段
+                    this.data.currentCart = {};
+                    if(!this.data.quickPurchase) this.data.quickPurchase = { cart: {} };
+
+                    this.refreshCurrentView();
+                    if(!silent) this.showToast('数据已从云端同步');
+                } catch(e) {
+                    console.error(e);
+                    if(!silent) alert("同步失败");
+                }
+            },
+
+            // 核心：保存数据 (POST)
+            async save() {
+                // 显示轻微加载状态（可选）
+                try {
+                    const res = await fetch(`${API_URL}/save`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(this.data)
+                    });
+                    if(!res.ok) throw new Error("Save Error");
+                    this.refreshCurrentView();
+                } catch(e) {
+                    alert("数据保存失败！请检查网络连接。");
+                    console.error(e);
+                }
+            },
+
+            setLoading(show, text) {
+                const el = document.getElementById('loading-overlay');
+                const txt = document.getElementById('loading-text');
+                if(show) {
+                    el.style.display = 'flex';
+                    el.style.opacity = '1';
+                    txt.innerText = text;
+                } else {
+                    el.style.opacity = '0';
+                    setTimeout(() => el.style.display = 'none', 300);
+                }
+            },
+
+            navTo(viewId) {
+                document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+                document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
+                
+                // 简单的映射逻辑
+                const map = {'dashboard':0, 'members':1, 'products':2, 'gifts':3, 'debts':4};
+                if(map[viewId]!==undefined) {
+                    document.querySelectorAll('.nav-link')[map[viewId]].classList.add('active');
+                    document.getElementById(`view-${viewId}`).classList.add('active');
+                } else {
+                    document.getElementById(`view-${viewId}`).classList.add('active');
+                }
+
+                if(viewId==='dashboard') this.renderDashboard();
+                if(viewId==='members') this.renderMembers();
+                if(viewId==='products') this.renderProducts();
+                if(viewId==='gifts') this.renderGifts();
+                if(viewId==='debts') this.renderDebts();
+                if(viewId==='member-detail' && this.data.currentMemberId) this.renderDetail();
+            },
+
+            refreshCurrentView() {
+                const active = document.querySelector('.view-section.active');
+                if(active) this.navTo(active.id.replace('view-', ''));
+            },
+
+            toggleTheme() {
+                const html = document.documentElement;
+                if(html.getAttribute('data-theme')==='dark') {
+                    html.removeAttribute('data-theme'); localStorage.setItem('theme', 'light');
+                } else {
+                    html.setAttribute('data-theme', 'dark'); localStorage.setItem('theme', 'dark');
+                }
+            },
+
+            showToast(msg) {
+                document.getElementById('toast-msg').innerText = msg;
+                new bootstrap.Toast(document.getElementById('liveToast')).show();
+            },
+
+            // --- 业务逻辑 (与原版基本一致，只是调用 save() 时变成了网络请求) ---
+
+            renderDashboard() {
+                document.getElementById('dash-members').innerText = this.data.members.length;
+                
+                const today = new Date().toISOString().split('T')[0];
+                const sales = this.data.orders.filter(o => o.timestamp.startsWith(today)).reduce((sum,o)=>sum+parseFloat(o.amount),0);
+                document.getElementById('dash-sales').innerText = '¥' + sales.toFixed(2);
+
+                const debt = this.data.members.reduce((sum,m)=>sum+(m.debt||0),0);
+                document.getElementById('dash-debt').innerText = '¥' + debt.toFixed(2);
+
+                const list = document.getElementById('dash-activity-list');
+                list.innerHTML = '';
+                const all = [...this.data.orders.map(x=>({...x, t:'消费'})), ...this.data.debts.filter(d=>d.status==='unpaid').map(x=>({...x, t:'欠款'}))];
+                all.sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp)).slice(0,5).forEach(item => {
+                    const m = this.data.members.find(x=>x.id===item.member_id);
+                    list.innerHTML += `<li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div><span class="badge ${item.t==='消费'?'bg-success':'bg-danger'} me-2">${item.t}</span>${m?m.name:'未知'}</div>
+                        <span class="fw-bold">¥${item.amount}</span>
+                    </li>`;
+                });
+            },
+
+            renderMembers() {
+                const term = document.getElementById('memberSearch').value;
+                const tbody = document.getElementById('memberListBody');
+                tbody.innerHTML = '';
+                this.data.members.filter(m => !term || m.name.includes(term) || m.phone.includes(term)).forEach(m => {
+                    tbody.innerHTML += `<tr onclick="app.showDetail(${m.id})" style="cursor:pointer">
+                        <td class="ps-4"><div>${m.name}</div><small class="text-muted">${m.phone}</small></td>
+                        <td class="text-success fw-bold">${m.points}</td>
+                        <td>${m.debt>0 ? `<span class="badge badge-debt">¥${m.debt}</span>` : '<span class="text-muted">-</span>'}</td>
+                        <td class="text-end pe-4"><i class="fa-solid fa-chevron-right"></i></td>
+                    </tr>`;
+                });
+            },
+
+            addMember() {
+                const name = document.getElementById('reg-name').value;
+                const phone = document.getElementById('reg-phone').value;
+                if(!name || !phone) return alert('请填写姓名和手机');
+                
+                this.data.members.push({
+                    id: Date.now(), name, phone, 
+                    address: document.getElementById('reg-address').value,
+                    remark: document.getElementById('reg-remark').value,
+                    points: 0, total_points: 0, debt: 0, created_at: new Date().toISOString()
+                });
+                this.save();
+                bootstrap.Modal.getInstance(document.getElementById('registerModal')).hide();
+                document.getElementById('reg-name').value = ''; // 简单清空
+                this.showToast('注册成功');
+            },
+
+            showDetail(id) { this.data.currentMemberId = id; this.navTo('member-detail'); },
+
+            renderDetail() {
+                const m = this.data.members.find(x=>x.id===this.data.currentMemberId);
+                if(!m) return;
+                document.getElementById('detail-name').innerText = m.name;
+                document.getElementById('detail-phone').innerText = m.phone;
+                document.getElementById('detail-debt').innerText = `¥${(m.debt||0).toFixed(2)}`;
+                
+                // 渲染开单商品列表 (复用逻辑)
+                this.data.currentCart = {}; // 重置购物车
+                this.renderProductPickList();
+                
+                // 表格填充 (简化版，复用原逻辑)
+                const fillTable = (id, list, colsFn) => {
+                    const tbody = document.getElementById(id); tbody.innerHTML = '';
+                    list.filter(x=>x.member_id===m.id).sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp)).forEach(x => {
+                        tbody.innerHTML += colsFn(x);
+                    });
+                };
+                
+                fillTable('detail-orders-body', this.data.orders, o => `<tr><td class="ps-4">${o.timestamp.split('T')[0]}</td><td>${o.desc}</td><td>¥${o.amount}</td></tr>`);
+                fillTable('detail-debts-body', this.data.debts, d => `<tr><td class="ps-4">${d.timestamp.split('T')[0]}</td><td>¥${d.amount}</td><td>${d.status==='unpaid'?'未还':'已还'}</td></tr>`);
+                fillTable('detail-points-body', this.data.pointsLogs, p => `<tr><td class="ps-4">${p.timestamp.split('T')[0]}</td><td>${p.reason}</td><td class="${p.change>0?'text-success':'text-danger'}">${p.change}</td></tr>`);
+            },
+
+            // --- 商品开单 & 购物车 ---
+            renderProductPickList() {
+                const isQuick = document.getElementById('quickPurchaseModal').classList.contains('show');
+                const term = document.getElementById(isQuick ? 'quick-product-search-input' : 'product-search-input').value.toLowerCase();
+                const container = document.getElementById(isQuick ? 'quick-purchase-product-picklist' : 'purchase-product-picklist');
+                const cart = isQuick ? this.data.quickPurchase.cart : this.data.currentCart;
+                
+                container.innerHTML = '';
+                this.data.products.filter(p => !term || p.name.toLowerCase().includes(term)).forEach(p => {
+                    const qty = cart[p.id] || 0;
+                    const stockClass = p.stock < 10 ? 'text-danger' : 'text-success';
+                    container.innerHTML += `
+                        <div class="d-flex justify-content-between align-items-center p-2 border-bottom">
+                            <div><div class="fw-bold">${p.name}</div><div class="small text-muted">¥${p.price} | 库存:<span class="${stockClass}">${p.stock}</span></div></div>
+                            <div class="d-flex align-items-center">
+                                <button class="btn btn-sm btn-outline-secondary" onclick="app.modQty(${p.id}, -1, ${isQuick})">-</button>
+                                <input class="form-control form-control-sm text-center mx-1" style="width:50px" value="${qty}" readonly>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="app.modQty(${p.id}, 1, ${isQuick})">+</button>
+                            </div>
+                        </div>`;
+                });
+                
+                // Calculate Total
+                let total = 0;
+                for(let [pid, q] of Object.entries(cart)) {
+                    const p = this.data.products.find(x=>x.id==pid);
+                    if(p) total += p.price * q;
+                }
+                const discount = document.getElementById(isQuick ? 'quick-purchase-discount' : 'purchase-discount').value;
+                const final = total * parseFloat(discount);
+                document.getElementById(isQuick ? 'quick-purchase-total-display' : 'purchase-total-display').innerText = `¥${final.toFixed(2)}`;
+            },
+
+            modQty(pid, delta, isQuick) {
+                const cart = isQuick ? this.data.quickPurchase.cart : this.data.currentCart;
+                const p = this.data.products.find(x=>x.id===pid);
+                if(!p) return;
+                
+                const now = cart[pid] || 0;
+                const next = now + delta;
+                if(next < 0) return;
+                if(next > p.stock) return alert('库存不足');
+                
+                if(next === 0) delete cart[pid];
+                else cart[pid] = next;
+                
+                if(isQuick) this.renderQuickPurchasePickList(); else this.renderProductPickList();
+                this.updatePurchaseTotal(); // Update display string
+            },
+            
+            updatePurchaseTotal() { this.renderProductPickList(); }, // Reuse logic inside render
+            updateQuickPurchaseTotal() { this.renderQuickPurchasePickList(); },
+
+            actionPurchase() { this.processCheckout(this.data.currentMemberId, this.data.currentCart, 'purchase-is-debt', 'purchase-discount'); },
+            
+            confirmQuickPurchase() {
+                 this.processCheckout(this.data.quickPurchase.memberId, this.data.quickPurchase.cart, 'quick-purchase-is-debt', 'quick-purchase-discount', true);
+            },
+
+            processCheckout(mid, cart, debtCheckId, discountId, isQuick=false) {
+                const m = this.data.members.find(x=>x.id===mid);
+                if(!m || Object.keys(cart).length===0) return alert('请选择会员和商品');
+                
+                let subtotal = 0;
+                let descArr = [];
+                for(let [pid, q] of Object.entries(cart)) {
+                    const p = this.data.products.find(x=>x.id==pid);
+                    subtotal += p.price * q;
+                    p.stock -= q; // 扣库存
+                    descArr.push(`${p.name}x${q}`);
+                }
+                
+                const discount = parseFloat(document.getElementById(discountId).value);
+                const total = subtotal * discount;
+                const isDebt = document.getElementById(debtCheckId).checked;
+                let desc = descArr.join(',');
+                if(discount<1) desc += `(${discount*100}折)`;
+
+                // Add records
+                const time = new Date().toISOString();
+                this.data.orders.push({id: Date.now(), member_id: m.id, amount: total, desc, is_debt: isDebt, timestamp: time});
+                
+                const pts = Math.floor(total / 10);
+                m.points += pts; m.total_points += pts;
+                this.data.pointsLogs.push({member_id: m.id, change: pts, reason: '消费获赠', timestamp: time});
+
+                if(isDebt) {
+                    m.debt = (m.debt||0) + total;
+                    this.data.debts.push({id: Date.now(), member_id: m.id, amount: total, desc, status: 'unpaid', timestamp: time});
+                }
+
+                // Reset
+                if(isQuick) {
+                    this.data.quickPurchase.cart = {};
+                    bootstrap.Modal.getInstance(document.getElementById('quickPurchaseModal')).hide();
+                } else {
+                    this.data.currentCart = {};
+                }
+                
+                this.save();
+                this.showToast(`结算成功 ¥${total.toFixed(2)}`);
+            },
+
+            // --- 杂项 ---
+            actionRepay() {
+                const m = this.data.members.find(x=>x.id===this.data.currentMemberId);
+                const amt = parseFloat(document.getElementById('repay-amount').value);
+                if(!amt) return;
+                m.debt = Math.max(0, (m.debt||0) - amt);
+                this.data.debts.push({id: Date.now(), member_id: m.id, amount: -amt, desc: '还款', status: 'paid', timestamp: new Date().toISOString()});
+                this.save();
+                document.getElementById('repay-amount').value = '';
+                this.showToast('还款成功');
+            },
+            
+            actionAdjustPoints() {
+                const m = this.data.members.find(x=>x.id===this.data.currentMemberId);
+                const val = parseInt(document.getElementById('adjust-points').value);
+                const reason = document.getElementById('adjust-reason').value;
+                if(!val) return;
+                m.points += val;
+                this.data.pointsLogs.push({member_id: m.id, change: val, reason: `手动: ${reason}`, timestamp: new Date().toISOString()});
+                this.save();
+                this.showToast('积分已更新');
+            },
+
+            // 商品/礼品/快捷功能 Modal 逻辑
+            openProductModal() { document.getElementById('item-type').value='product'; document.getElementById('itemModalTitle').innerText='添加商品'; new bootstrap.Modal(document.getElementById('itemModal')).show(); },
+            openGiftModal() { document.getElementById('item-type').value='gift'; document.getElementById('itemModalTitle').innerText='添加礼品'; new bootstrap.Modal(document.getElementById('itemModal')).show(); },
+            saveItem() {
+                const type = document.getElementById('item-type').value;
+                const name = document.getElementById('item-name').value;
+                const stock = parseInt(document.getElementById('item-stock').value);
+                if(type === 'product') this.data.products.push({id: Date.now(), name, price: parseFloat(document.getElementById('item-price').value), stock});
+                else this.data.gifts.push({id: Date.now(), name, points: parseInt(document.getElementById('item-points').value), stock});
+                this.save();
+                bootstrap.Modal.getInstance(document.getElementById('itemModal')).hide();
+            },
+            renderProducts() {
+                const tbody = document.getElementById('productListBody'); tbody.innerHTML = '';
+                this.data.products.forEach(p => tbody.innerHTML += `<tr><td class="ps-4">${p.name}</td><td>¥${p.price}</td><td>${p.stock}</td><td class="text-end pe-4"><button class="btn btn-sm btn-outline-danger" onclick="app.delItem('product',${p.id})">删</button></td></tr>`);
+            },
+            renderGifts() {
+                const d = document.getElementById('giftListBody'); d.innerHTML = '';
+                this.data.gifts.forEach(g => d.innerHTML += `<div class="col-6 col-md-3"><div class="card p-3 text-center"><h5>${g.name}</h5><div class="text-warning fw-bold">${g.points}分</div><small>余: ${g.stock}</small></div></div>`);
+            },
+            renderDebts() {
+                const tbody = document.getElementById('debtListBody'); tbody.innerHTML = '';
+                this.data.debts.filter(x=>x.status==='unpaid').forEach(d => {
+                    const m = this.data.members.find(x=>x.id===d.member_id);
+                    tbody.innerHTML += `<tr><td class="ps-4">${m?m.name:'-'}</td><td class="text-danger">¥${d.amount}</td><td>${d.desc}</td><td>${d.timestamp.split('T')[0]}</td><td class="text-end pe-4"><button class="btn btn-sm btn-success" onclick="app.showDetail(${d.member_id})">办理</button></td></tr>`;
+                });
+            },
+            delItem(type, id) { if(confirm('删除?')) { if(type=='product') this.data.products=this.data.products.filter(x=>x.id!==id); else this.data.gifts=this.data.gifts.filter(x=>x.id!==id); this.save(); } },
+
+            // 快捷功能弹窗逻辑
+            openQuickDebtModal() { 
+                const dl = document.getElementById('member-datalist'); dl.innerHTML = '';
+                this.data.members.forEach(m => { const op = document.createElement('option'); op.value = `${m.name} (${m.phone})`; dl.appendChild(op); });
+                new bootstrap.Modal(document.getElementById('quickDebtModal')).show();
+            },
+            saveQuickDebt() {
+                const val = document.getElementById('qdebt-identity').value;
+                const m = this.data.members.find(x => val.includes(x.phone));
+                if(!m) return alert('未找到会员');
+                const amt = parseFloat(document.getElementById('qdebt-amount').value);
+                const desc = document.getElementById('qdebt-desc').value;
+                m.debt = (m.debt||0) + amt;
+                this.data.debts.push({id: Date.now(), member_id: m.id, amount: amt, desc, status: 'unpaid', timestamp: new Date().toISOString()});
+                this.save();
+                bootstrap.Modal.getInstance(document.getElementById('quickDebtModal')).hide();
+                this.showToast('记账成功');
+            },
+            openQuickPurchaseModal() {
+                const dl = document.getElementById('member-purchase-datalist'); dl.innerHTML = '';
+                this.data.members.forEach(m => { const op = document.createElement('option'); op.value = `${m.name} (${m.phone})`; dl.appendChild(op); });
+                this.data.quickPurchase.cart = {};
+                this.data.quickPurchase.memberId = null;
+                document.getElementById('quick-purchase-panel').style.opacity='0.5';
+                document.getElementById('quick-purchase-panel').style.pointerEvents='none';
+                new bootstrap.Modal(document.getElementById('quickPurchaseModal')).show();
+            },
+            setQuickPurchaseMember() {
+                const val = document.getElementById('qpur-identity').value;
+                const m = this.data.members.find(x => val.includes(x.phone));
+                if(!m) return alert('请选择会员');
+                this.data.quickPurchase.memberId = m.id;
+                document.getElementById('quick-purchase-member-name').innerText = `当前会员: ${m.name} (积分: ${m.points})`;
+                document.getElementById('quick-purchase-panel').style.opacity='1';
+                document.getElementById('quick-purchase-panel').style.pointerEvents='auto';
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => app.init());
+    </script>
+</body>
+</html>
